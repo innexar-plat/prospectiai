@@ -557,7 +557,7 @@ export const adminApi = {
   workspace: (id: string) => request<AdminWorkspaceDetail>(`/admin/workspaces/${id}`),
 
   updateUser: (id: string, body: UserUpdateBody) =>
-    request<AdminUserDetail>(`/admin/users/${id}`, {
+    request<{ id: string; market: string }>(`/admin/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),

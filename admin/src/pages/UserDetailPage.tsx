@@ -6,8 +6,7 @@ import type { AdminLayoutContext } from '@/components/layout/AdminLayout';
 type UserDetail = AdminUserDetail | SupportUserDetail;
 
 function isAdminDetail(u: UserDetail): u is AdminUserDetail {
-  return 'leadsUsed' in u && 'workspaces' in u && Array.isArray((u as AdminUserDetail).workspaces)
-    && (u as AdminUserDetail).workspaces[0]?.workspace != null;
+  return 'leadsUsed' in u;
 }
 
 function UserActionButtons({
@@ -244,7 +243,9 @@ export function UserDetailPage() {
     setActionError(null);
     adminApi.updateUser(id, { market: newMarket })
       .then((updated) => {
-        setUser(updated);
+        setUser((current) => current && isAdminDetail(current)
+          ? { ...current, market: updated.market }
+          : current);
         setToast({ type: 'success', message: 'Região atualizada com sucesso.' });
         setTimeout(() => setToast(null), 5000);
       })
