@@ -4,14 +4,14 @@ FROM node:20-alpine AS base
 # Install dependencies
 FROM base AS deps
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
 # Copy workspace package.jsons to leverage caching
 COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 COPY admin/package.json ./admin/
 # Copy prisma directory for postinstall scripts
 COPY backend/prisma ./backend/prisma/
-RUN npm install --legacy-peer-deps
+RUN npm ci --legacy-peer-deps
 
 # Build the application
 FROM base AS builder

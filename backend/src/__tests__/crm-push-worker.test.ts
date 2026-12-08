@@ -5,6 +5,12 @@ jest.mock('@/lib/prisma', () => ({
         autoProspeccaoConfig: { findUnique: (...a: unknown[]) => mockConfig(...a) },
         prospectedLead: { findMany: (...a: unknown[]) => mockLeads(...a), update: jest.fn().mockResolvedValue({}) },
         autoProspeccaoRun: { update: jest.fn().mockResolvedValue({}) },
+        crmPipeline: { findFirst: jest.fn().mockResolvedValue({ id: 'pipeline1' }), create: jest.fn() },
+        crmStage: { findFirst: jest.fn().mockResolvedValue({ id: 'stage1' }) },
+        crmDeal: {
+            findFirst: jest.fn().mockResolvedValue(null),
+            create: jest.fn().mockResolvedValue({ id: 'deal1' }),
+        },
     },
 }));
 const mockToken = jest.fn();
@@ -30,6 +36,7 @@ const mockLogWarn = jest.fn();
 jest.mock('@/lib/logger', () => ({ logger: { info: jest.fn(), warn: (...a: unknown[]) => mockLogWarn(...a), error: (...a: unknown[]) => mockLogError(...a) } }));
 
 import { runCrmPushWorker, isCrmAuthError } from '@/modules/auto-prospeccao/application/crm-push.worker';
+import { prisma } from '@/lib/prisma';
 
 const lead = (id: string) => ({ id, razaoSocial: `Empresa ${id}`, nomeFantasia: null, email: 'a@b.com', ddd: '11', telefone: '999999999', cnpj: '1', municipio: 'SP', uf: 'SP', score: 80 });
 
@@ -64,6 +71,45 @@ describe('crm push worker', () => {
         expect(await runCrmPushWorker('w1', 'run3', 50)).toEqual({ pushed: 0, failed: 0 });
         expect(mockLeads).not.toHaveBeenCalled();
         expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('sends qualified leads to the workspace internal CRM without an external owner', async () => {
+        mockConfig.mockResolvedValue({ crmAutoSend: true, crmProvider: 'internal', crmOwnerUserId: null });
+        mockLeads.mockResolvedValue([lead('a')]);
+
+        const result = await runCrmPushWorker('w1', 'run1', 50);
+
+        expect(result).toEqual({ pushed: 1, failed: 0 });
+        expect(mockPaused).not.toHaveBeenCalled();
+        expect(prisma.crmDeal.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({
+                workspaceId: 'w1',
+                pipelineId: 'pipeline1',
+                stageId: 'stage1',
+                title: 'Empresa a',
+                contactEmail: 'a@b.com',
+                source: 'auto-prospeccao:a',
+            }),
+            select: { id: true },
+        }));
+        expect(prisma.prospectedLead.update).toHaveBeenCalledWith(expect.objectContaining({
+            where: { id: 'a' },
+            data: expect.objectContaining({ crmProvider: 'internal', crmId: 'deal1' }),
+        }));
+    });
+
+    it('reuses an existing internal CRM deal instead of creating duplicates', async () => {
+        mockConfig.mockResolvedValue({ crmAutoSend: true, crmProvider: 'internal', crmOwnerUserId: null });
+        mockLeads.mockResolvedValue([lead('a')]);
+        (prisma.crmDeal.findFirst as jest.Mock).mockResolvedValue({ id: 'existing-deal' });
+
+        const result = await runCrmPushWorker('w1', 'run1', 50);
+
+        expect(result).toEqual({ pushed: 1, failed: 0 });
+        expect(prisma.crmDeal.create).not.toHaveBeenCalled();
+        expect(prisma.prospectedLead.update).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ crmId: 'existing-deal' }),
+        }));
     });
 
     it('classifies auth errors', () => {

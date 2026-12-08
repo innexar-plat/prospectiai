@@ -74,7 +74,7 @@ export const configSchema = z.object({
   hotScoreMin: z.number().int().min(1).max(100).optional(),
   warmScoreMin: z.number().int().min(0).max(99).optional(),
   crmAutoSend: z.boolean().optional(),
-  crmProvider: z.enum(['rdstation', 'hubspot', 'agendor', 'all']).nullish(),
+  crmProvider: z.enum(['internal', 'rdstation', 'hubspot', 'agendor']).nullish(),
   crmOwnerUserId: z.string().nullish(),
   emailAutoSend: z.boolean().optional(),
   defaultSequenceId: z.string().nullish(),

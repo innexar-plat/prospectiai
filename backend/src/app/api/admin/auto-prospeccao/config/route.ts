@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertAdminSession } from '@/lib/admin-api-helpers';
 import { prisma } from '@/lib/prisma';
 
+const CRM_PROVIDERS = new Set(['internal', 'rdstation', 'hubspot', 'agendor']);
+
 /** GET /api/admin/auto-prospeccao/config?workspaceId=... */
 export async function GET(req: NextRequest) {
   const authResult = await assertAdminSession();
@@ -62,6 +64,14 @@ export async function PATCH(req: NextRequest) {
     if (field in body) {
       data[field] = body[field];
     }
+  }
+
+  if (
+    'crmProvider' in data &&
+    data.crmProvider != null &&
+    (typeof data.crmProvider !== 'string' || !CRM_PROVIDERS.has(data.crmProvider))
+  ) {
+    return NextResponse.json({ error: 'Provider CRM inválido' }, { status: 400 });
   }
 
   if ('emailStepIntervalHours' in data) {

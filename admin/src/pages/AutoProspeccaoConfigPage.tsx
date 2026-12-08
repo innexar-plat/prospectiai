@@ -3,7 +3,12 @@ import { autoProspeccaoAdminApi, type AutoProspConfig } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Settings, Search, Save, RefreshCw } from 'lucide-react';
 
-const CRM_PROVIDERS = ['rdstation', 'hubspot', 'agendor', 'all'];
+const CRM_PROVIDERS = [
+  { value: 'internal', label: 'CRM próprio (Precision)' },
+  { value: 'rdstation', label: 'RD Station' },
+  { value: 'hubspot', label: 'HubSpot' },
+  { value: 'agendor', label: 'Agendor' },
+];
 
 export function AutoProspeccaoConfigPage() {
   const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string | null; autoProspeccaoEnabled: boolean }>>([]);
@@ -273,12 +278,17 @@ export function AutoProspeccaoConfigPage() {
                   onChange={(e) => set('crmProvider', e.target.value || null)}
                 >
                   <option value="">Nenhum</option>
-                  {CRM_PROVIDERS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
+                  {CRM_PROVIDERS.map((provider) => (
+                    <option key={provider.value} value={provider.value}>
+                      {provider.label}
                     </option>
                   ))}
                 </select>
+                {form.crmProvider === 'internal' && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    Leads qualificados serão adicionados ao pipeline padrão do CRM deste workspace.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Máx. push por dia</label>
@@ -291,19 +301,21 @@ export function AutoProspeccaoConfigPage() {
                   onChange={(e) => set('maxCrmPushPerDay', parseInt(e.target.value, 10))}
                 />
               </div>
-              <div className="col-span-2">
-                <label className="block text-xs text-gray-500 mb-1">User ID do dono (crmOwnerUserId)</label>
-                <input
-                  type="text"
-                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm font-mono"
-                  value={form.crmOwnerUserId ?? ''}
-                  onChange={(e) => set('crmOwnerUserId', e.target.value || null)}
-                  placeholder="ID do usuário com token de integração CRM"
-                />
-                <p className="text-xs text-gray-400 mt-1">
-                  Usuário cujo token será usado nas chamadas ao CRM. Atual: <strong>{config.crmOwnerUserId ?? 'não definido'}</strong>
-                </p>
-              </div>
+              {form.crmProvider !== 'internal' && (
+                <div className="col-span-2">
+                  <label className="block text-xs text-gray-500 mb-1">User ID do dono (crmOwnerUserId)</label>
+                  <input
+                    type="text"
+                    className="w-full border border-gray-200 rounded px-3 py-2 text-sm font-mono"
+                    value={form.crmOwnerUserId ?? ''}
+                    onChange={(e) => set('crmOwnerUserId', e.target.value || null)}
+                    placeholder="ID do usuário com token de integração CRM"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">
+                    Usuário cujo token será usado nas chamadas ao CRM. Atual: <strong>{config.crmOwnerUserId ?? 'não definido'}</strong>
+                  </p>
+                </div>
+              )}
             </div>
           </section>
 

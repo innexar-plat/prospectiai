@@ -10,6 +10,7 @@ import {
 } from '@/lib/rdstation-oauth';
 import { getValidHubspotAccessToken, forceRefreshHubspotTokenIfPossible } from '@/lib/hubspot-oauth';
 import { getAgendorApiTokenForUser } from '@/lib/agendor-config';
+import { ensureDefaultPipeline } from '@/lib/crm';
 import type { ProspectedLead } from '@prisma/client';
 
 interface CrmPushResult {
@@ -30,12 +31,20 @@ export async function runCrmPushWorker(
     where: { workspaceId },
   });
 
-  if (!config?.crmAutoSend || !config.crmProvider || !config.crmOwnerUserId) {
+  if (
+    !config?.crmAutoSend ||
+    !config.crmProvider ||
+    (config.crmProvider !== 'internal' && !config.crmOwnerUserId)
+  ) {
     return { pushed: 0, failed: 0 };
   }
   // Authorization was lost recently: wait for a reconnect (or the pause to expire) instead of
   // calling the CRM — and logging the same error — every 30 minutes.
-  if (await isCrmPushPaused(config.crmOwnerUserId, config.crmProvider)) {
+  if (
+    config.crmProvider !== 'internal' &&
+    config.crmOwnerUserId &&
+    await isCrmPushPaused(config.crmOwnerUserId, config.crmProvider)
+  ) {
     return { pushed: 0, failed: 0 };
   }
 
@@ -54,7 +63,9 @@ export async function runCrmPushWorker(
 
   for (const lead of leads) {
     try {
-      const crmId = await pushLeadToCrm(lead, config.crmProvider, config.crmOwnerUserId);
+      const crmId = config.crmProvider === 'internal'
+        ? await pushToInternalCrm(lead, workspaceId)
+        : await pushLeadToCrm(lead, config.crmProvider, config.crmOwnerUserId!);
       await prisma.prospectedLead.update({
         where: { id: lead.id },
         data: {
@@ -69,7 +80,11 @@ export async function runCrmPushWorker(
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown';
       failed++;
-      if (isCrmAuthError(message)) {
+      if (
+        config.crmProvider !== 'internal' &&
+        config.crmOwnerUserId &&
+        isCrmAuthError(message)
+      ) {
         // Every other lead would fail the same way: stop and ask for the integration to be
         // reconnected (once a day) instead of logging one error per lead every run.
         await reportCrmAuthLost(workspaceId, config.crmOwnerUserId, config.crmProvider, message);
@@ -123,11 +138,13 @@ export async function pushSingleLeadToCrm(
   if (!lead || lead.workspaceId !== workspaceId) throw new Error('Lead not found');
 
   const config = await prisma.autoProspeccaoConfig.findUnique({ where: { workspaceId } });
-  if (!config?.crmProvider || !config.crmOwnerUserId) {
+  if (!config?.crmProvider || (config.crmProvider !== 'internal' && !config.crmOwnerUserId)) {
     throw new Error('CRM não configurado para este workspace');
   }
 
-  const crmId = await pushLeadToCrm(lead, config.crmProvider, config.crmOwnerUserId);
+  const crmId = config.crmProvider === 'internal'
+    ? await pushToInternalCrm(lead, workspaceId)
+    : await pushLeadToCrm(lead, config.crmProvider, config.crmOwnerUserId!);
 
   await prisma.prospectedLead.update({
     where: { id: leadId },
@@ -141,6 +158,45 @@ export async function pushSingleLeadToCrm(
   });
 
   return { crmId, provider: config.crmProvider };
+}
+
+async function pushToInternalCrm(lead: ProspectedLead, workspaceId: string): Promise<string> {
+  const source = `auto-prospeccao:${lead.id}`;
+  const existing = await prisma.crmDeal.findFirst({
+    where: { workspaceId, source },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  const pipelineId = await ensureDefaultPipeline(workspaceId);
+  const stage = await prisma.crmStage.findFirst({
+    where: { pipelineId, kind: 'OPEN' },
+    orderBy: { position: 'asc' },
+    select: { id: true },
+  });
+  if (!stage) throw new Error('Pipeline do CRM não tem uma etapa aberta');
+
+  const top = await prisma.crmDeal.findFirst({
+    where: { workspaceId, stageId: stage.id },
+    orderBy: { position: 'asc' },
+    select: { position: true },
+  });
+  const deal = await prisma.crmDeal.create({
+    data: {
+      workspaceId,
+      pipelineId,
+      stageId: stage.id,
+      title: lead.nomeFantasia?.trim() || lead.razaoSocial,
+      value: 0,
+      companyName: lead.nomeFantasia?.trim() || lead.razaoSocial,
+      contactPhone: lead.telefone ? `${lead.ddd ?? ''}${lead.telefone}` : null,
+      contactEmail: lead.email,
+      source,
+      position: (top?.position ?? 1) - 1,
+    },
+    select: { id: true },
+  });
+  return deal.id;
 }
 
 async function pushLeadToCrm(
