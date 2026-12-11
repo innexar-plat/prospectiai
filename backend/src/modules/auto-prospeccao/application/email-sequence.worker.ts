@@ -134,7 +134,13 @@ export async function runEmailSequenceWorker(
   // 2. Novos leads HOT/WARM, filtrando destinatários de risco antes do 1º e-mail.
   if (quota > 0) {
     const eligibleLeads = await prisma.prospectedLead.findMany({
-      where: { workspaceId, status: { in: ['HOT', 'WARM'] }, email: { not: null }, emailEvents: { none: {} } },
+      where: {
+        workspaceId,
+        status: { in: ['HOT', 'WARM'] },
+        email: { not: null },
+        emailEvents: { none: {} },
+        ...(isUs ? { searchProfile: { is: { isActive: true } } } : {}),
+      },
       take: 30,
       orderBy: [{ status: 'desc' }, { score: 'desc' }],
     });
@@ -489,10 +495,18 @@ function interpolate(template: string, vars: Record<string, string>): string {
 
 /** Admin preview: the exact subject/HTML a step would send, with the mandatory opt-out footer. */
 export async function buildStepPreview(workspaceId: string, step: number, razaoSocial: string): Promise<{ subject: string; html: string; templateId: string }> {
-  const template = await resolveTemplate(step, workspaceId, false) ?? getDefaultTemplate(step);
-  const vars = { razaoSocial, amostraUrl: 'https://precisionia.com.br/amostra' };
+  const config = await prisma.autoProspeccaoConfig.findUnique({
+    where: { workspaceId },
+    select: { market: true, postalAddress: true },
+  });
+  const isUs = config?.market === 'US';
+  const template = await resolveTemplate(step, workspaceId, false, isUs) ?? getDefaultTemplate(step);
+  const vars = { razaoSocial, amostraUrl: isUs ? getSiteUrlForMarket('US') : 'https://precisionia.com.br/amostra' };
   const html = interpolate(template.bodyHtml, vars);
-  const footer = buildOptOutFooter(`${BASE_URL}/api/track/email/optout/preview`);
+  const footer = buildOptOutFooter(
+    `${BASE_URL}/api/track/email/optout/preview`,
+    isUs ? { postalAddress: config?.postalAddress ?? null } : undefined,
+  );
   return {
     templateId: template.id,
     subject: interpolate(template.subject, vars),

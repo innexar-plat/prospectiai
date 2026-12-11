@@ -11,7 +11,7 @@ const CRON_SECRET = process.env.CRON_SECRET;
 /**
  * POST /api/cron/auto-prospeccao/search
  * Executa a busca de novos leads para todos os workspaces com auto-prospecção ativa.
- * Deve ser chamado diariamente (ex: 06:00 UTC).
+ * Deve ser chamado periodicamente; cada perfil respeita o intervalo configurado no workspace.
  */
 async function handlePOST(req: NextRequest) {
   if (CRON_SECRET) {

@@ -35,7 +35,7 @@ jest.mock('@/lib/cold-email-guard', () => ({
     domainAcceptsMail: (...a: unknown[]) => mockMx(...a),
 }));
 
-import { runEmailSequenceWorker, buildOptOutFooter } from '@/modules/auto-prospeccao/application/email-sequence.worker';
+import { runEmailSequenceWorker, buildOptOutFooter, buildStepPreview } from '@/modules/auto-prospeccao/application/email-sequence.worker';
 
 // Tuesday 10:00 in Brasília
 const NOW = new Date('2026-11-03T13:00:00Z');
@@ -179,6 +179,7 @@ describe('auto-prospecting e-mail worker', () => {
         expect(mail.html).toContain('1 Main St, Miami FL');
         expect(mail.text).toContain('Unsubscribe');
         expect(mail.html).not.toContain('Não quero');
+        expect(mockLeads.mock.calls[1][0].where.searchProfile).toEqual({ is: { isActive: true } });
     });
 
     it('skips and marks opted-out addresses', async () => {
@@ -195,6 +196,25 @@ describe('auto-prospecting e-mail worker', () => {
 describe('buildOptOutFooter', () => {
     it('explains the source of the address', () => {
         expect(buildOptOutFooter('https://x/o/1')).toContain('cadastros empresariais públicos');
+    });
+});
+
+describe('buildStepPreview', () => {
+    it('uses the US template and English CAN-SPAM footer for a US workspace', async () => {
+        mockConfig.mockResolvedValueOnce({ market: 'US', postalAddress: '1 Main St, Miami, FL' });
+        mockTemplate.mockResolvedValueOnce({
+            id: 'us-template',
+            subject: 'Hello {{razaoSocial}}',
+            bodyHtml: '<html><body><p>Hello {{razaoSocial}}</p></body></html>',
+            bodyText: null,
+        });
+
+        const preview = await buildStepPreview('us-workspace', 1, 'Example Co');
+
+        expect(preview.html).toContain('Unsubscribe');
+        expect(preview.html).toContain('1 Main St, Miami, FL');
+        expect(preview.html).not.toContain('Você');
+        expect(preview.subject).toBe('Hello Example Co');
     });
 });
 

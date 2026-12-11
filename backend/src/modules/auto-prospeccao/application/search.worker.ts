@@ -86,7 +86,11 @@ export async function runSearchWorker(
   }
 
   // Atualizar perfil com data da última execução e próxima
-  const searchIntervalHours = 24; // default; pode vir de config futuramente
+  const config = await prisma.autoProspeccaoConfig.findUnique({
+    where: { workspaceId },
+    select: { searchIntervalHours: true },
+  });
+  const searchIntervalHours = config?.searchIntervalHours ?? 24;
   await prisma.searchProfile.update({
     where: { id: profile.id },
     data: {

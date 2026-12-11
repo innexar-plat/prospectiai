@@ -22,6 +22,9 @@ jest.mock('@/lib/prisma', () => ({
     autoProspeccaoRun: {
       update: jest.fn(),
     },
+    autoProspeccaoConfig: {
+      findUnique: jest.fn().mockResolvedValue({ searchIntervalHours: 24 }),
+    },
   },
 }));
 
@@ -88,6 +91,21 @@ describe('runSearchWorker', () => {
     expect(result.leadsFound).toBe(1);
     expect(result.leadsDedupSkip).toBe(0);
     expect(mockPrisma.prospectedLead.createMany).toHaveBeenCalled();
+  });
+
+  it('uses the workspace search interval when scheduling the next profile run', async () => {
+    (mockPrisma.prospectedLead.findMany as jest.Mock).mockResolvedValue([]);
+    mockFindRf.mockResolvedValue([]);
+    (mockPrisma.searchProfile.update as jest.Mock).mockResolvedValue({});
+    (mockPrisma.autoProspeccaoRun.update as jest.Mock).mockResolvedValue({});
+    (mockPrisma.autoProspeccaoConfig.findUnique as jest.Mock).mockResolvedValue({ searchIntervalHours: 6 });
+    const startedAt = Date.now();
+
+    await runSearchWorker('ws1', baseProfile, 'run1', 50);
+
+    const update = (mockPrisma.searchProfile.update as jest.Mock).mock.calls[0][0];
+    expect(update.data.nextRunAt.getTime()).toBeGreaterThanOrEqual(startedAt + 6 * 60 * 60 * 1000);
+    expect(update.data.nextRunAt.getTime()).toBeLessThanOrEqual(Date.now() + 6 * 60 * 60 * 1000);
   });
 
   it('should deduplicate leads already in workspace', async () => {
