@@ -205,7 +205,7 @@ describe('buildStepPreview', () => {
         mockTemplate.mockResolvedValueOnce({
             id: 'us-template',
             subject: 'Hello {{razaoSocial}}',
-            bodyHtml: '<html><body><p>Hello {{razaoSocial}}</p></body></html>',
+            bodyHtml: '<html><body><img src="https://precisionia.com.br/brands/innexar-mark.png" alt="Innexar"><p>Hello {{razaoSocial}} in {{cidade}}</p></body></html>',
             bodyText: null,
         });
 
@@ -213,6 +213,9 @@ describe('buildStepPreview', () => {
 
         expect(preview.html).toContain('Unsubscribe');
         expect(preview.html).toContain('1 Main St, Miami, FL');
+        expect(preview.html).toContain('Hello Example Co in Orlando');
+        expect(preview.html).not.toContain('{{cidade}}');
+        expect(preview.html).toContain('innexar-mark.png');
         expect(preview.html).not.toContain('Você');
         expect(preview.subject).toBe('Hello Example Co');
     });

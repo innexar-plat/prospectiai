@@ -501,7 +501,11 @@ export async function buildStepPreview(workspaceId: string, step: number, razaoS
   });
   const isUs = config?.market === 'US';
   const template = await resolveTemplate(step, workspaceId, false, isUs) ?? getDefaultTemplate(step);
-  const vars = { razaoSocial, amostraUrl: isUs ? getSiteUrlForMarket('US') : 'https://precisionia.com.br/amostra' };
+  const vars = {
+    razaoSocial,
+    cidade: isUs ? 'Orlando' : 'São Paulo',
+    amostraUrl: isUs ? getSiteUrlForMarket('US') : 'https://precisionia.com.br/amostra',
+  };
   const html = interpolate(template.bodyHtml, vars);
   const footer = buildOptOutFooter(
     `${BASE_URL}/api/track/email/optout/preview`,
