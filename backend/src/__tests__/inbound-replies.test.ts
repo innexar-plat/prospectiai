@@ -114,6 +114,28 @@ describe('handleInboundReply', () => {
         expect(mockEngage).not.toHaveBeenCalled();
     });
 
+    it('alerts for an Innexar USA reply, marks the lead engaged, and stops its sequence', async () => {
+        const innexarLead = { ...precisionLead, workspaceId: 'cf1159c15ee1ec0317faaab33' };
+        mockConfigs.mockResolvedValueOnce([{ workspaceId: innexarLead.workspaceId }]);
+        mockLead.mockResolvedValueOnce(innexarLead);
+
+        expect(await handleInboundReply(reply({ mailbox: 'vasques@innexar.app' }))).toBe('stopped');
+
+        expect(mockLeadUpdate).toHaveBeenCalledWith({
+            where: { id: innexarLead.id },
+            data: expect.objectContaining({ status: 'ENGAGED' }),
+        });
+        expect(mockAlert).toHaveBeenCalledWith(
+            'Resposta recebida — Innexar USA',
+            'Padaria João <joao@padaria.com.br>',
+            expect.objectContaining({
+                workspace: 'Innexar USA',
+                status: 'ENGAGED — sequência interrompida',
+            }),
+        );
+        expect(mockSend).not.toHaveBeenCalled();
+    });
+
     it('processes each message only once', async () => {
         mockLead.mockResolvedValue(precisionLead);
         const r = reply({ messageId: '<same@x>' });

@@ -14,7 +14,11 @@ from email import policy
 from email.parser import BytesParser
 from email.utils import parseaddr
 
-MAILBOXES = ["comercial@precisionia.com.br", "comercial@heavyclean.com.br"]
+MAILBOXES = [
+    "comercial@precisionia.com.br",
+    "comercial@heavyclean.com.br",
+    "vasques@innexar.app",
+]
 KEYWORD = "PrecisionSeen"
 MAIL = "innexar-mailserver"
 BACKEND = "prospector-backend"

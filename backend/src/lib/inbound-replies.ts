@@ -25,6 +25,12 @@ export const PRECISION_MAILBOX = 'comercial@precisionia.com.br';
 const PRECISION_WORKSPACE_ID = 'sys-workspace-precisionia';
 const SITE = 'https://precisionia.com.br';
 const DEDUP_TTL_SECONDS = 60 * 24 * 60 * 60;
+const WORKSPACE_LABELS: Readonly<Record<string, string>> = {
+    [PRECISION_WORKSPACE_ID]: 'Precision IA',
+    'cf1159c15ee1ec0317faaab33': 'Innexar USA',
+    'hc-ws-autoprosp': 'HeavyClean',
+    'us-ws-autoprosp': 'Precision AI USA',
+};
 
 export interface InboundReply {
     mailbox: string;
@@ -120,13 +126,22 @@ export async function handleInboundReply(r: InboundReply, now = new Date()): Pro
     if (!lead && !sampleRequest) return 'ignored-unknown';
 
     const company = lead ? (lead.nomeFantasia?.trim() || lead.razaoSocial) : (r.fromName?.trim() || from);
-    if (lead && !['CONVERTED', 'OPTED_OUT', 'BOUNCED'].includes(lead.status)) {
+    let workspaceLabel = mailbox;
+    if (lead) {
+        workspaceLabel = WORKSPACE_LABELS[lead.workspaceId] ?? lead.workspaceId;
+    } else if (isPrecision) {
+        workspaceLabel = 'Precision IA';
+    }
+    const leadMarkedEngaged = Boolean(lead && !['CONVERTED', 'OPTED_OUT', 'BOUNCED'].includes(lead.status));
+    if (leadMarkedEngaged && lead) {
         await prisma.prospectedLead.update({ where: { id: lead.id }, data: { status: 'ENGAGED', updatedAt: now } });
     }
-    await alertInfo('Lead respondeu o e-mail', `${company} <${from}>`, {
+    await alertInfo(`Resposta recebida — ${workspaceLabel}`, `${company} <${from}>`, {
+        workspace: workspaceLabel,
         caixa: mailbox,
         assunto: r.subject.slice(0, 120),
         resposta: excerpt(r.text, 400),
+        status: leadMarkedEngaged ? 'ENGAGED — sequência interrompida' : lead?.status ?? 'Resposta recebida',
     }).catch(() => undefined);
 
     if (!isPrecision || (lead && lead.workspaceId !== PRECISION_WORKSPACE_ID)) return 'stopped';
